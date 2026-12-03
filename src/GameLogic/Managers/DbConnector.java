@@ -1,7 +1,6 @@
 package GameLogic.Managers;
 
 import GameLogic.PureLogic.DBQueryRunner;
-import util.OSHelper;
 
 import javax.servlet.ServletException;
 import java.sql.*;
@@ -13,21 +12,15 @@ public class DbConnector
 	}
 
 	private static Connection makeConnection() throws Exception {
-		Connection con = null;
-
 		try {
-			Class.forName("com.mysql.jdbc.Driver");
-			switch (OSHelper.getOSType()){
-				case MAC:
-				con = DriverManager.getConnection("jdbc:mysql://localhost:3306/chessgame_database?useSSL=false", "root", "");
-				break;
-				case UNIX:
-				case WINDOWS:
-					con = DriverManager.getConnection("jdbc:mysql://localhost:3306/chessgame_database?useSSL=false", "root", "admin123");
-					break;
-
+			Class.forName("com.mysql.cj.jdbc.Driver");
+			String url = System.getenv("CHESS_DB_URL");
+			String user = System.getenv("CHESS_DB_USER");
+			String password = System.getenv("CHESS_DB_PASSWORD");
+			if (url == null || user == null || password == null) {
+				throw new ServletException("Set CHESS_DB_URL, CHESS_DB_USER, and CHESS_DB_PASSWORD before starting the application.");
 			}
-			return con;
+			return DriverManager.getConnection(url, user, password);
 		}
 		catch (SQLException e)
 		{
@@ -40,33 +33,41 @@ public class DbConnector
 		}
 	}
 
-	public static Object get(String query, DBQueryRunner runner) throws Exception
+	public static Object get(String query, DBQueryRunner runner, Object... parameters) throws Exception
 	{
-		Connection connection = makeConnection();
-		try
-		{
-			PreparedStatement pst = connection.prepareStatement(query);
-			ResultSet rs = pst.executeQuery(query);
-			return runner.execute(rs);
-		}
-		finally
-		{
-			connection.close();
+		try (Connection connection = makeConnection();
+			 PreparedStatement statement = connection.prepareStatement(query)) {
+			bind(statement, parameters);
+			try (ResultSet results = statement.executeQuery()) {
+				return runner.execute(results);
+			}
 		}
 	}
 
-	public static void update(String query) throws Exception
+	public static int update(String query, Object... parameters) throws Exception
 	{
-		Connection connection = makeConnection();
-		try
-		{
-			Statement stmt = connection.createStatement();
-			stmt.executeUpdate(query);
+		try (Connection connection = makeConnection();
+			 PreparedStatement statement = connection.prepareStatement(query)) {
+			bind(statement, parameters);
+			return statement.executeUpdate();
 		}
-		finally
-		{
-			connection.close();
+	}
+
+	public static int insertAndGetId(String query, Object... parameters) throws Exception {
+		try (Connection connection = makeConnection();
+			 PreparedStatement statement = connection.prepareStatement(query, Statement.RETURN_GENERATED_KEYS)) {
+			bind(statement, parameters);
+			statement.executeUpdate();
+			try (ResultSet keys = statement.getGeneratedKeys()) {
+				if (keys.next()) return keys.getInt(1);
+				throw new SQLException("Insert did not return a generated key");
+			}
 		}
+	}
+
+	private static void bind(PreparedStatement statement, Object... parameters) throws SQLException {
+		if (parameters == null) return;
+		for (int i = 0; i < parameters.length; i++) statement.setObject(i + 1, parameters[i]);
 	}
 
 }

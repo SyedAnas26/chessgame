@@ -210,14 +210,11 @@ Single slide style
   background-size: cover;
   background-repeat: no-repeat;
 }
-.cd-hero-slider li:first-of-type {
-  background-image: url(../img/slide_01.jpg);
-}
-.cd-hero-slider li:nth-of-type(2) {
-  background-image: url(../img/slide_02.jpg);
-}
+.cd-hero-slider li:first-of-type,
+.cd-hero-slider li:nth-of-type(2),
 .cd-hero-slider li:nth-of-type(3) {
-  background-image: url(../img/slide_03.jpg);
+  background-image: none;
+  background-color: #16382b;
 }
 .cd-hero-slider .cd-full-width,
 .cd-hero-slider .cd-half-width {

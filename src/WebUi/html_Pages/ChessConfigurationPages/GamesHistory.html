@@ -1,144 +1,109 @@
-<!DOCTYPE unspecified PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
-<html>
+<!DOCTYPE html>
+<html lang="en">
 <head>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="icon" href="https://lichesspro.com/favicon.ico">
-    <script type="text/javascript" src="../../clientlib/js/jquery.min-3.5.js"></script>
-    <script type="text/javascript" src="../../clientlib/js/jquery-ui.min.js"></script>
-    <style type="text/css">
-        html {
-            background-image: linear-gradient(rgba(255, 255, 255, .3), rgba(255, 255, 255, .3)), url('/img/history3.jpg');
-            position: static;
-            height: 100%;
-            background-position: center;
-            background-repeat: no-repeat;
-            background-size: cover;
-            background-attachment: fixed;
-        }
-        #historyBox{
-            width: 100%;
-            height: 580px;
-            overflow: auto;
-            padding-bottom: 20px;
-        }
-
-        @media screen and (max-width: 600px){
-            #historyBox{
-                height:480px;
-            }
-            #historyTable{
-                width:360px;
-            }
-        }
-
-        table{
-            border-collapse: separate;
-            border-spacing: 10px;
-            border: 0;
-        }
-        #historyTable{
-            width:500px;
-        }
-        tr{
-            border: 3px solid black;
-            width: 100%;
-            height: 100px;
-        }
-        td{
-            color: #F2FFFF;
-            font: italic bold 20px/30px Georgia, serif;
-            text-align: center;
-        }
-
-    </style>
-    <script type="text/javascript">
-        var userId = '';
-        var gamesHistory = [];
-        var uniqueId;
-        window.onload = function () {
-            var x = window.location.origin;
-            $.ajax({
-                url: x + "/getUserId",
-                type: 'POST',
-                success: function (response) {
-                    userId = response.user_id;
-                    uniqueId = response.unique_id;
-                    if (userId === 'null') {
-                        alert(' Login First ! ');
-                        location = '/loginpage/signin';
-                    }
-                    document.getElementById("goToHome").action = "/homepage/" + uniqueId;
-                }
-            });
-        }
-    </script>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#10271f">
+    <title>My games · LiChessPro</title>
+    <link rel="icon" href="/favicon.ico">
+    <link rel="stylesheet" href="/clientlib/app.css">
 </head>
-<body>
-<script type="text/javascript">
-    var x = window.location.origin;
-    var gamesArr;
-    $.ajax({
-        url: x + "/getHistory",
-        type: 'POST',
-        dataType: 'text',
-        success: function (games) {
-            console.log("histry ajax success");
-            gamesArr = games.split(/[\[\],]+/)
-            for (var i = 1; i < gamesArr.length - 5;) {
-                createButton(gamesArr[i], gamesArr[i + 1],gamesArr[i+2],gamesArr[i+3]);
-                i=i+4;
+<body class="shell">
+<header class="topbar">
+    <a class="brand" href="/" aria-label="LiChessPro home"><span class="brand-mark">LP</span><span class="brand-name">LiChessPro</span></a>
+    <a class="button button-ghost" id="goToHome" href="/">Back home</a>
+</header>
+<main class="stage">
+    <div class="page-head">
+        <div>
+            <p class="kicker">GAME RECORD</p>
+            <h1>Your games</h1>
+            <p class="lede">Replay a match move by move, at whatever pace you like.</p>
+        </div>
+    </div>
+    <div id="historyStatus" class="loading-state">Loading your games…</div>
+    <div id="historyList" class="history-list"></div>
+</main>
+<script src="/clientlib/js/jquery.min-3.5.js"></script>
+<script>
+    var uniqueId = '';
+    var origin = window.location.origin;
+
+    window.onload = function () {
+        $.ajax({
+            url: origin + "/getUserId",
+            type: 'POST',
+            success: function (response) {
+                uniqueId = response.unique_id;
+                if (response.user_id === 'null') {
+                    location = '/loginpage/signin';
+                    return;
+                }
+                document.getElementById("goToHome").href = "/homepage/" + uniqueId;
             }
-        }
-    });
+        });
+        $.ajax({
+            url: origin + "/getHistory",
+            type: 'POST',
+            dataType: 'text',
+            success: function (games) {
+                var gamesArr = JSON.parse(games);
+                var list = document.getElementById("historyList");
+                var status = document.getElementById("historyStatus");
+                var count = 0;
+                for (var i = 0; i + 3 < gamesArr.length; i += 4) {
+                    list.appendChild(createCard(gamesArr[i], gamesArr[i + 1], gamesArr[i + 2], gamesArr[i + 3]));
+                    count++;
+                }
+                if (!count) {
+                    status.className = "empty-state";
+                    status.innerHTML = "<strong>No games yet</strong>Play a friend or the engine, then come back to replay it.";
+                } else {
+                    status.hidden = true;
+                }
+            },
+            error: function () {
+                var status = document.getElementById("historyStatus");
+                status.className = "empty-state";
+                status.textContent = "Your games couldn’t be loaded. Try again in a moment.";
+            }
+        });
+    };
 
-    function createButton(game,id,player1,player2) {
-        var table = document.getElementById("historyTable");
-        var row = table.insertRow(0);
-        var cell1 = row.insertCell(0);
-        var playImg = document.createElement('img');
-        console.log("game ="+game);
-        console.log("id ="+id);
-        console.log("player1 ="+player1);
-        console.log("player2 ="+player2);
+    function createCard(game, id, player1, player2) {
+        var engine = player1 === 'AI' || player2 === 'AI';
+        var card = document.createElement("article");
+        card.className = "history-card" + (engine ? " is-engine" : "");
 
-        if(player1===' AI' || player2===' AI'){
-            cell1.style.backgroundImage="linear-gradient(rgba(255, 255, 255, .3), rgba(255, 255, 255, .3)), url('/img/ai3-min.jpeg')";
-        }
-        else{
-            cell1.style.backgroundImage="linear-gradient(rgba(255, 255, 255, .3), rgba(255, 255, 255, .3)), url('/img/versus.png')";
-        }
-        cell1.style.backgroundPosition="50% 60%";
-        cell1.style.backgroundSize="cover";
-        cell1.style.backgroundRepeat="no-repeat";
-        var names=document.createTextNode(""+player1+" Vs "+player2);
-        var time=document.createTextNode(" On "+game);
-        var linebreak=document.createElement("br");
-        cell1.appendChild(names);
-        cell1.appendChild(linebreak);
-        cell1.appendChild(time);
-        playImg.src="/img/play.png";
-        playImg.style.width="50px";
-        playImg.style.height="50px";
-        playImg.style.float="right";
-        playImg.style.marginRight="10px";
-        playImg.style.cursor="pointer";
-        playImg.onclick=function(){
-            id = id.split(" ")[1];
+        var mark = document.createElement("div");
+        mark.className = "history-mark";
+        mark.textContent = engine ? "♜" : "♟";
+
+        var copy = document.createElement("div");
+        var pill = document.createElement("span");
+        pill.className = "pill";
+        pill.textContent = engine ? "Engine" : "Friend";
+        var title = document.createElement("strong");
+        title.textContent = player1 + " vs " + player2;
+        var when = document.createElement("small");
+        when.textContent = game;
+        copy.appendChild(pill);
+        copy.appendChild(title);
+        copy.appendChild(when);
+
+        var button = document.createElement("button");
+        button.type = "button";
+        button.className = "button button-ghost";
+        button.textContent = "Replay";
+        button.onclick = function () {
             window.location.href = "/PlayPgn?id=" + uniqueId + "&gamelog=" + id;
-        }
-        cell1.appendChild(playImg);
-    }
+        };
 
+        card.appendChild(mark);
+        card.appendChild(copy);
+        card.appendChild(button);
+        return card;
+    }
 </script>
-<h2 align="center" style="font: italic bold 20px/30px Georgia, serif;font-size: 30px;color: #FCFFAD">Analyse your History of Games</h2>
-<div id="historyBox">
-    <table id="historyTable" align="center">
-    </table>
-</div>
-<form id="goToHome" method="post"  align="center" style="padding-top: 20px;">
-    <input type="submit" style="font-size:16px;" id="home"  value="Go Back"/>
-</form>
-<br>
-<br>
 </body>
 </html>

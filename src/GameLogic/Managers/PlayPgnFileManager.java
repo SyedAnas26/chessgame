@@ -58,18 +58,21 @@ public class PlayPgnFileManager {
         String userColumn;
         if (log.equals("gamelog")) {
             column = "idGameLog";
-            userColumn = "(UserID1='" + uniqueId + "' OR UserID2='" + uniqueId + "')";
-        } else {
+            userColumn = "(UserID1=? OR UserID2=?)";
+        } else if (log.equals("pgnlog")) {
             column = "idPgnLog";
-            userColumn = "createdBy='" + uniqueId + "'";
+            userColumn = "createdBy=?";
+        } else {
+            throw new IllegalArgumentException("Unsupported game history type");
         }
-        String sql = "select * from " + log + " WHERE " + userColumn + " AND " + column + "='" + logId + "'";
+        String sql = "select * from " + log + " WHERE " + userColumn + " AND " + column + "=?";
         String string = (String) DbConnector.get(sql, rs -> {
             if (rs.next()) {
                 return rs.getString("GameinPgn");
             }
             return null;
-        });
+        }, log.equals("gamelog") ? new Object[]{uniqueId, uniqueId, logId} : new Object[]{uniqueId, logId});
+        if (string == null) throw new IllegalArgumentException("Game record was not found for this account");
         String gamePlay = regexElimination(string);
         gamePlay = gamePlay.replace("\n", " ").replace("\r", "");
         return gamePlay;
@@ -95,22 +98,18 @@ public class PlayPgnFileManager {
     }
 
     public List<String> getHistoryOfGames(int uniqueId) {
-        String sql = "SELECT * FROM gamelog WHERE UserID1='" + uniqueId + "' OR UserID2='" + uniqueId + "'";
+        String sql = "SELECT * FROM gamelog WHERE UserID1=? OR UserID2=? ORDER BY GameId DESC";
         List<String> games = new ArrayList<>();
         try {
             DbConnector.get(sql, rs -> {
                 while (rs.next()) {
                     String gameInPgn = rs.getString("GameinPgn");
-                    if (!gameInPgn.equals("null")){
+                    if (gameInPgn != null && !gameInPgn.equals("null")){
                         long millis = rs.getLong("GameId");
                         Date matchDate = new Date(millis);
-                        DateFormat est = new SimpleDateFormat("yyyy/MM/dd HH:mm:ss");
-                        TimeZone estTime = TimeZone.getTimeZone("IST");
-                        DateFormat gmt = new SimpleDateFormat("yyyy/MM/dd HH:mm:ss");
-                        TimeZone gmtTime = TimeZone.getTimeZone("GMT");
-                        est.setTimeZone(gmtTime);
-                        gmt.setTimeZone(estTime);
-                        String indFormat = gmt.format(matchDate);
+                        DateFormat formatter = new SimpleDateFormat("yyyy/MM/dd HH:mm:ss");
+                        formatter.setTimeZone(TimeZone.getTimeZone("Asia/Kolkata"));
+                        String indFormat = formatter.format(matchDate);
                         games.add(indFormat);
                         String gameLogId = rs.getString("idGameLog");
                         games.add(gameLogId);
@@ -127,19 +126,19 @@ public class PlayPgnFileManager {
                             }
                             else{
                                 DbConnector.get(
-                                        "SELECT * FROM login WHERE UserId='" + userId1 + "'", res -> {
+                                        "SELECT * FROM login WHERE UserId=?", res -> {
                                             if (res.next()) {
                                                 String name = res.getString("fullname");
                                                 games.add(name);
                                             }
                                             return null;
-                                        });
+                                        }, userId1);
                             }
                         }
                     }
                 }
                 return games;
-            });
+        }, uniqueId, uniqueId);
         } catch (Exception exception) {
             exception.printStackTrace();
         }
@@ -148,15 +147,10 @@ public class PlayPgnFileManager {
 
     public int storePgn(String gamPlay, int uniqueId, String fileName) throws Exception {
         long createdTime = System.currentTimeMillis();
-        String sql = "select * from pgnlog WHERE createdBy='" + uniqueId + "' AND createdTime='" + createdTime + "'";
-        DbConnector.update("insert into pgnlog (createdBy,createdTime,fileName,GameinPgn) values('" + uniqueId + "','" + createdTime + "','" + fileName + "','" + gamPlay + "')");
-        return (int) DbConnector.get(sql, rs -> {
-            if (rs.next()) {
-                int i = rs.getInt("idPgnLog");
-                System.out.println("logId " + i);
-                return i;
-            }
-            return null;
-        });
+        if (gamPlay == null || gamPlay.trim().isEmpty() || gamPlay.length() > 16_000_000) {
+            throw new IllegalArgumentException("PGN file is empty or too large");
+        }
+        String safeName = fileName == null ? "game" : fileName.replaceAll("[^A-Za-z0-9._ -]", "_");
+        return DbConnector.insertAndGetId("insert into pgnlog (createdBy,createdTime,fileName,GameinPgn) values(?,?,?,?)", uniqueId, createdTime, safeName, gamPlay);
     }
 }

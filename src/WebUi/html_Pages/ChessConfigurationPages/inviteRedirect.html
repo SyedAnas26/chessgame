@@ -1,107 +1,66 @@
-<!DOCTYPE unspecified PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
-<html>
+<!DOCTYPE html>
+<html lang="en">
 <head>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="icon" href="https://lichesspro.com/favicon.ico">
-    <script type="text/javascript" src="../../clientlib/js/jquery.min-3.5.js"></script>
-    <script type="text/javascript" src="../../clientlib/js/jquery-ui.min.js"></script>
-<title>
-    Redirecting
-</title>
-    <script type="text/javascript">
-        var uniqueId='null';
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#10271f">
+    <title>Joining match · LiChessPro</title>
+    <link rel="icon" href="/favicon.ico">
+    <link rel="stylesheet" href="/clientlib/app.css">
+    <script src="/clientlib/js/jquery.min-3.5.js"></script>
+    <script>
+        var uniqueId = 'null';
         var x = window.location.origin;
-        var url=location.href;
-        var token=url.split('token=')[1];
-        var baseTime,extratime,playerColor;
+        var token = location.href.split('token=')[1];
+        var baseTime, extratime, playerColor;
         $.ajax({
             url: x + "/getUserId",
             type: 'POST',
-            async:false,
+            async: false,
             success: function (response) {
-                if (response.user_id==='null') {
-                    if(localStorage.getItem("guestId")!==null){
-                        uniqueId=localStorage.getItem("guestId");
-                    }else {
-                        uniqueId = '0';
-                    }
-                    // alert(' Login First !');
-                    // localStorage.setItem("invite","true");
-                    // localStorage.setItem("inviteLink",url);
-                    // location = '/loginpage/signin';
-                }
-                else {
-                    uniqueId = response.unique_id;
-                    console.log('difficulty ajax success!!');
-                }
+                uniqueId = response.user_id === 'null' ? '0' : String(response.unique_id);
             }
         });
-
-        window.onload=function(){
+        window.onload = function () {
             $.ajax({
                 url: x + "/joinGame",
                 type: 'POST',
-                async:false,
                 data: {"tokenId": token, "uniqueId": uniqueId},
                 success: function (response) {
                     if (response.invalid === 'true') {
-                        alert("The token is invalid")
-                        if(uniqueId==='000'){
-                            location=x;
-                        }else {
-                            location = x + "/homepage/" + uniqueId;
-                        }
-                    } else {
-                        if (uniqueId === response.createdUser) {
-                            playerColor = response.createdByPlayAs;
-                        } else if (response.createdByPlayAs === 'w') {
-                            playerColor = 'b';
-                        } else if (response.createdByPlayAs === 'b') {
-                            playerColor = 'w';
-                        }
-                        if (response.challengeType === '1') {
-                            baseTime = 15 * 60;
-                            extratime = 0;
-                        } else if (response.challengeType === '2') {
-                            baseTime = 0;
-                            extratime = 0;
-                        } else if (response.challengeType === '3') {
-                            baseTime = 2 * 60;
-                            extratime = 10;
-                        } else if (response.challengeType === '4') {
-                            baseTime = 10 * 60;
-                            extratime = 30;
-                        } else if (response.challengeType.startsWith("5")) {
-                            baseTime = response.challengeType.split('&')[1];
-                            extratime = response.challengeType.split('&')[2];
-                        }
-                        localStorage["baseTime"]=baseTime;
-                        localStorage["extraTime"]=extratime;
-                        localStorage["playerColor"]=playerColor;
-                        if(uniqueId==='0') {
-                            var value = response.gameId,
-                                sum = 0;
-
-                            while (value) {
-                                sum += value % 10;
-                                value = Math.floor(value / 10);
-                            }
-                            uniqueId='g'+sum;
-                        }
-                        location = "/vs?mode=multi&id=" + uniqueId + "&gameid=" + response.gameId + "&token=" + token;
+                        location = uniqueId === '0' || uniqueId === '000' ? x : x + "/homepage/" + uniqueId;
+                        return;
                     }
+                    if (String(uniqueId) === String(response.createdUser)) playerColor = response.createdByPlayAs;
+                    else if (response.createdByPlayAs === 'w') playerColor = 'b';
+                    else if (response.createdByPlayAs === 'b') playerColor = 'w';
+                    if (response.challengeType === '1') { baseTime = 15 * 60; extratime = 30; }
+                    else if (response.challengeType === '2') { baseTime = 0; extratime = 0; }
+                    else if (response.challengeType === '3') { baseTime = 2 * 60; extratime = 10; }
+                    else if (response.challengeType === '4') { baseTime = 10 * 60; extratime = 0; }
+                    else if (response.challengeType.startsWith("5")) {
+                        baseTime = response.challengeType.split('&')[1];
+                        extratime = response.challengeType.split('&')[2];
+                    }
+                    localStorage["baseTime"] = baseTime;
+                    localStorage["extraTime"] = extratime;
+                    localStorage["playerColor"] = playerColor;
+                    uniqueId = response.joinedUser || uniqueId;
+                    location = "/vs?mode=multi&id=" + uniqueId + "&gameid=" + String(response.gameId) + "&token=" + token;
                 }
             });
-        }
-
+        };
     </script>
 </head>
-<body>
-<div class="loading">
-    <div class="dot"></div>
-    <div class="dot"></div>
-    <div class="dot"></div>
-    <div class="dot"></div>
-    <div class="dot"></div>
-</div>
+<body class="shell">
+<header class="topbar">
+    <a class="brand" href="/" aria-label="LiChessPro home"><span class="brand-mark">LP</span><span class="brand-name">LiChessPro</span></a>
+</header>
+<main class="stage loader-stage">
+    <div class="spinner" aria-hidden="true"></div>
+    <p class="kicker">TAKING YOUR SEAT</p>
+    <h1>Opening the board</h1>
+    <p>Hang on — your match is just about ready.</p>
+</main>
 </body>
+</html>

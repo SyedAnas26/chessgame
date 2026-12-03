@@ -6,9 +6,9 @@ import javax.servlet.ServletException;
 import javax.servlet.annotation.MultipartConfig;
 import javax.servlet.http.*;
 import java.io.IOException;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.io.PrintWriter;
-import java.util.Scanner;
+import java.nio.charset.StandardCharsets;
 
 @MultipartConfig(maxFileSize = 16177215)
 public class FileUploadServlet extends HttpServlet {
@@ -30,32 +30,34 @@ public class FileUploadServlet extends HttpServlet {
             uniqueId=0;
         }
         response.setContentType("text/html");
-        PrintWriter out = response.getWriter();
         if (request.getServletPath().equals("/setFileName")) {
             String fileName = request.getParameter("fileName");
             session.setAttribute("fileName",fileName);
         } else  {
             try {
                 String fileName =(String) session.getAttribute("fileName");
-                // obtains the upload file part in this multipart request
-                InputStream inputStream = null; // input stream of the upload file
                 Part filePart = request.getPart("file");
-                if (filePart != null) {
-                    inputStream = filePart.getInputStream();
+                if (filePart == null || filePart.getSize() == 0 || filePart.getSize() > 16_000_000) {
+                    throw new IllegalArgumentException("Select a non-empty PGN smaller than 16 MB");
                 }
-                assert inputStream != null;
-                Scanner s = new Scanner(inputStream).useDelimiter("\\A");
-                String gamePlay = s.hasNext() ? s.next() : "";
+                String submittedName = filePart.getSubmittedFileName();
+                if (submittedName == null || !(submittedName.toLowerCase().endsWith(".pgn") || submittedName.toLowerCase().endsWith(".txt"))) {
+                    throw new IllegalArgumentException("Upload a .pgn or .txt file");
+                }
+                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                byte[] buffer = new byte[8192];
+                int count;
+                try (InputStream stream = filePart.getInputStream()) {
+                    while ((count = stream.read(buffer)) != -1) bytes.write(buffer, 0, count);
+                }
+                String gamePlay = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
+                if (fileName == null || fileName.trim().isEmpty()) fileName = submittedName.substring(0, submittedName.lastIndexOf('.'));
                 int idPgnLog = playPgnFileManager.storePgn(gamePlay, uniqueId, fileName);
                 String url="/PlayPgn?id="+uniqueId+"&pgnlog="+idPgnLog;
                 response.sendRedirect(url);
             } catch (Exception ex) {
-                System.out.println("Exception in FileUpload Servlet "+ex);
-                System.out.println("Line No "+ex.getStackTrace()[0].getLineNumber());
-                out.println("<script type=\"text/javascript\">");
-                out.println("alert('You Have not uploaded a File !');");
-                out.println("location='/homepage';");
-                out.println("</script>");
+                getServletContext().log("PGN upload failed", ex);
+                response.sendRedirect("/?upload=failed");
 
             }
         }

@@ -1,3 +1,5 @@
+.env
+.tools/
+build/
 .idea/
-.idea/libraries/*
 emailUtils/passw.txt

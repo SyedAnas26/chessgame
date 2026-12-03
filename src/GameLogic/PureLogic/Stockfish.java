@@ -1,177 +1,140 @@
 package GameLogic.PureLogic;
 
-
 import util.OSHelper;
 
 import java.io.BufferedReader;
-import java.io.IOException;
+import java.io.File;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
+/** Small synchronous UCI client. Each request owns and closes its engine process. */
 public class Stockfish {
-
     private Process engineProcess;
     private BufferedReader processReader;
     private OutputStreamWriter processWriter;
 
-    private static final String PATH = "../engine/stockfish";
-
-    /**
-     * Starts Stockfish engine as a process and initializes it
-     *
-     * @return True on success. False otherwise
-     */
     public boolean startEngine() {
         try {
-            switch (OSHelper.getOSType())
-            {
-                case MAC:
-                    engineProcess = Runtime.getRuntime().exec("/Users/muthu-1987/git/chessgame/engine/MacStockFish");
-                    break;
-                case UNIX:
-                    engineProcess = Runtime.getRuntime().exec("/root/apache-tomcat-9.0.37/webapps/ROOT/WEB-INF/engine/stockfish");
-                    break;
-                case WINDOWS:
-                    engineProcess = Runtime.getRuntime().exec("C:\\Users\\User\\Desktop\\Saddique\\GitHub\\chessgame\\engine\\WindowsStockFish.exe");
-                    break;
-            }
-            processReader = new BufferedReader(new InputStreamReader(
-                    engineProcess.getInputStream()));
-            processWriter = new OutputStreamWriter(
-                    engineProcess.getOutputStream());
+            File engine = locateEngine();
+            if (!engine.isFile() || !engine.canExecute()) return false;
+            ProcessBuilder builder = new ProcessBuilder(engine.getAbsolutePath());
+            builder.redirectErrorStream(true);
+            engineProcess = builder.start();
+            processReader = new BufferedReader(new InputStreamReader(engineProcess.getInputStream(), StandardCharsets.UTF_8));
+            processWriter = new OutputStreamWriter(engineProcess.getOutputStream(), StandardCharsets.UTF_8);
+            return true;
         } catch (Exception e) {
+            stopEngine();
             return false;
         }
-        return true;
     }
 
-    /**
-     * Takes in any valid UCI command and executes it
-     *
-     * @param command
-     */
+    private File locateEngine() throws Exception {
+        String configured = System.getenv("CHESS_STOCKFISH_PATH");
+        if (configured == null || configured.trim().isEmpty()) configured = System.getProperty("chess.stockfish.path");
+        if (configured != null && !configured.trim().isEmpty()) return new File(configured.trim());
+
+        List<File> candidates = new ArrayList<File>();
+        String catalinaBase = System.getProperty("catalina.base");
+        if (catalinaBase != null) candidates.add(new File(catalinaBase, "webapps/ROOT/WEB-INF/engine/stockfish"));
+        candidates.add(new File("WEB-INF/engine/stockfish"));
+        switch (OSHelper.getOSType()) {
+            case MAC: candidates.add(new File("engine/MacStockFish")); break;
+            case WINDOWS: candidates.add(new File("engine/WindowsStockFish.exe")); break;
+            default: candidates.add(new File("engine/LinuxStockFish"));
+        }
+        for (File candidate : candidates) if (candidate.isFile()) return candidate;
+        throw new IllegalStateException("Stockfish executable not found. Set CHESS_STOCKFISH_PATH.");
+    }
+
     public void sendCommand(String command) {
+        if (processWriter == null || command == null || command.contains("\n") || command.contains("\r")) {
+            throw new IllegalArgumentException("Invalid UCI command");
+        }
         try {
-            processWriter.write(command + "\n");
+            processWriter.write(command);
+            processWriter.write("\n");
             processWriter.flush();
-        } catch (IOException e) {
-            e.printStackTrace();
+        } catch (Exception e) {
+            throw new IllegalStateException("Could not write to Stockfish", e);
         }
     }
 
-    /**
-     * This is generally called right after 'sendCommand' for getting the raw
-     * output from Stockfish
-     *
-     * @param waitTime
-     *            Time in milliseconds for which the function waits before
-     *            reading the output. Useful when a long running command is
-     *            executed
-     * @return Raw output from Stockfish
-     */
-    public String getOutput(int waitTime) {
-        StringBuffer buffer = new StringBuffer();
+    public String waitFor(String expectedLine, long timeoutMillis) {
+        long deadline = System.currentTimeMillis() + timeoutMillis;
+        StringBuilder output = new StringBuilder();
         try {
-            Thread.sleep(waitTime);
-            sendCommand("isready");
-            while (true) {
-                String text = processReader.readLine();
-                if (text.equals("readyok"))
-                    break;
-                else
-                    buffer.append(text + "\n");
+            while (System.currentTimeMillis() < deadline && engineProcess != null && engineProcess.isAlive()) {
+                if (!processReader.ready()) {
+                    Thread.sleep(10L);
+                    continue;
+                }
+                String line = processReader.readLine();
+                if (line == null) break;
+                output.append(line).append('\n');
+                if (line.startsWith(expectedLine)) return output.toString();
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            throw new IllegalStateException("Failed while waiting for Stockfish", e);
         }
-        return buffer.toString();
+        throw new IllegalStateException("Stockfish timed out waiting for " + expectedLine);
     }
 
-    /**
-     * This function returns the best move for a given position after
-     * calculating for 'waitTime' ms
-     *
-     * @param fen
-     *            Position string
-     *
-     *            in milliseconds
-     * @return Best Move in PGN format
-     */
-    public String getBestMove(String fen, String depth, int skill) {
+    public String getBestMove(String fen, int depth, int skill) {
+        validateFen(fen);
+        sendCommand("setoption name Skill Level value " + Math.max(0, Math.min(20, skill)));
         sendCommand("position fen " + fen);
-        this.sendCommand("setoption name Skill Level value "+ skill);
-        this.sendCommand("go depth " + depth);
-        // sendCommand("go movetime " + waitTime);
-        return getOutput( 100 + 20).split("bestmove ")[1].split(" ")[0];
-    }
-
-    /**
-     * Stops Stockfish and cleans up before closing it
-     */
-    public void stopEngine() {
-        try {
-            sendCommand("quit");
-            processReader.close();
-            processWriter.close();
-        } catch (IOException e) {
-            e.printStackTrace();
+        sendCommand("go depth " + Math.max(1, Math.min(20, depth)));
+        String output = waitFor("bestmove", 30000L);
+        for (String line : output.split("\\n")) {
+            if (line.startsWith("bestmove ")) return line.split(" ")[1];
         }
+        throw new IllegalStateException("Stockfish returned no move");
     }
 
-    /**
-     * Get a list of all legal moves from the given position
-     *
-     * @param fen
-     *            Position string
-     * @return String of moves
-     */
-    public String getLegalMoves(String fen) {
-        sendCommand("position fen " + fen);
-        sendCommand("d");
-        System.out.println(getOutput(100));
-        return getOutput(100).split("Legal moves: ")[0];
-    }
-
-    /**
-     * Draws the current state of the chess board
-     *
-     * @param fen
-     *            Position string
-     */
-    public void drawBoard(String fen) {
-        sendCommand("position fen " + fen);
-        sendCommand("d");
-
-        String[] rows = getOutput(100).split("\n");
-
-        for (int i = 1; i < 18; i++) {
-            System.out.println(rows[i]);
-        }
-    }
-
-    /**
-     * Get the evaluation score of a given board position
-     * @param fen Position string
-     * @param waitTime in milliseconds
-     * @return evalScore
-     */
     public float getEvalScore(String fen, int waitTime) {
+        validateFen(fen);
         sendCommand("position fen " + fen);
-        sendCommand("go movetime " + waitTime);
-        float evalScore = 0.0f;
-        String[] dump = getOutput(waitTime + 20).split("\n");
-        for (int i = dump.length - 1; i >= 0; i--) {
-            if (dump[i].startsWith("info depth ")) {
+        sendCommand("go movetime " + Math.max(100, Math.min(5000, waitTime)));
+        String output = waitFor("bestmove", Math.max(5000L, waitTime + 5000L));
+        float score = 0f;
+        for (String line : output.split("\\n")) {
+            if (line.startsWith("info ") && line.contains(" score cp ")) {
                 try {
-                    evalScore = Float.parseFloat(dump[i].split("score cp ")[1]
-                            .split(" nodes")[0]);
-                } catch(Exception e) {
-                    evalScore = Float.parseFloat(dump[i].split("score cp ")[1]
-                            .split(" upperbound nodes")[0]);
-                }
+                    String value = line.split(" score cp ")[1].split(" ")[0];
+                    score = Float.parseFloat(value) / 100f;
+                } catch (RuntimeException ignored) { }
+            } else if (line.startsWith("info ") && line.contains(" score mate ")) {
+                try {
+                    String value = line.split(" score mate ")[1].split(" ")[0];
+                    score = Float.parseFloat(value) > 0 ? 100f : -100f;
+                } catch (RuntimeException ignored) { }
             }
         }
-        return evalScore/100;
+        return score;
+    }
+
+    private void validateFen(String fen) {
+        if (fen == null || !fen.matches("[rnbqkpRNBQKP1-8/]+ [wb] (?:K?Q?k?q?|-)(?: [a-h][36]| -) [0-9]+ [0-9]+")) {
+            throw new IllegalArgumentException("Invalid FEN position");
+        }
+    }
+
+    public void stopEngine() {
+        try {
+            if (processWriter != null) {
+                processWriter.write("quit\n");
+                processWriter.flush();
+                processWriter.close();
+            }
+        } catch (Exception ignored) { }
+        try { if (processReader != null) processReader.close(); } catch (Exception ignored) { }
+        if (engineProcess != null) engineProcess.destroy();
+        engineProcess = null;
+        processReader = null;
+        processWriter = null;
     }
 }
-

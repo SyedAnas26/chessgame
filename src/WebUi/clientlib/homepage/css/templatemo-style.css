@@ -260,7 +260,8 @@ bootstrap.min.css:5
 	width: 100%;
   	padding-top: 35vh;
   	text-align: center;
-  	background-image: linear-gradient(rgba(255, 255, 255, .3), rgba(255, 255, 255, .3)),url(../img/banner_bg3-min.jpg);
+  	background-image: none;
+	background-color: #16382b;
 	background-position: 30% 70%;
     vertical-align: middle;
 }
@@ -300,7 +301,8 @@ bootstrap.min.css:5
 
 #about {
 	padding: 150px 0px;
-	background-image: linear-gradient(rgba(255, 255, 255, .4), rgba(255, 255, 255, .4)) ,url(../img/banner_bg-min.jpg);
+	background-image: none;
+	background-color: #f4f6f0;
 	background-repeat: no-repeat;
 	background-size: cover;
         background-position:center;
@@ -473,7 +475,8 @@ padding-bottom:20px;
 
 
 #blog {
-	background-image: url(../img/blog-bg.jpg);
+	background-image: none;
+	background-color: #10271f;
 	background-repeat: no-repeat;
 	background-size: cover;
 	background-attachment: fixed;

@@ -125,7 +125,8 @@
 
 
 .vsComputer{
-    background-image: linear-gradient(rgba(255, 255, 255, .2), rgba(255, 255, 255, .2)), url('/img/ai3.jpeg');
+    background-image: none;
+    background-color: #e7f0ea;
     position: static;
     height: 100%;
     background-position:50% 40%;
@@ -156,7 +157,8 @@
 
 
 .multiplayer{
-    background-image: linear-gradient(rgba(255, 255, 255, .2), rgba(255, 255, 255, .2)), url('/img/versus.png');
+    background-image: none;
+    background-color: #edf4dd;
     position: static;
     height: 100%;
     background-position:50% 40%;
@@ -173,7 +175,8 @@
 }
 
 .watch{
-    background-image: linear-gradient(rgba(255, 255, 255, .2), rgba(255, 255, 255, .2)), url('/img/watchpg.jpg');
+    background-image: none;
+    background-color: #eef1ea;
     position: static;
     height: 100%;
     background-position:50% 40%;
@@ -255,7 +258,8 @@
 
 .modal-content {
     border-radius: 25px;
-    background-image: linear-gradient(rgba(255, 255, 255, .5), rgba(255, 255, 255, .5)), url('/img/configbg.jpg');
+    background-image: none;
+    background-color: #f7f8f3;
     position: static;
     height: 100%;
     background-position:50% 70%;

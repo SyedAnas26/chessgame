@@ -8,6 +8,9 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.PrintWriter;
+import org.json.JSONObject;
+import javax.servlet.http.HttpSession;
+import java.util.Set;
 
 public class ChessServlet extends HttpServlet {
     ChessManager chessManager = new ChessManager();
@@ -16,29 +19,34 @@ public class ChessServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws  IOException {
         String servletPath = req.getServletPath();
-        PrintWriter out = resp.getWriter();
         resp.setContentType("application/json");
         resp.setCharacterEncoding("UTF-8");
+        PrintWriter out = resp.getWriter();
         String uniqueId; long gameId;
         try {
             switch (servletPath)
             {
             case "/storeMove" :
             case "/gamestatus":
-                System.out.println("Store came");
                 String timeTaken = req.getParameter("timeTaken");
-                System.out.println("tt "+timeTaken);
                 String move = req.getParameter("move");
-                System.out.println("move= "+move);
                 String gameStatus = req.getParameter("gameStatus");
                 String gamePgn = req.getParameter("gamePgn");
-                System.out.println("gamePgn= "+gamePgn);
-                String fen = req.getParameter("FEN");
                 gameId = Long.parseLong(req.getParameter("gameId"));
                 int moveNo = Integer.parseInt(req.getParameter("moveNo"));
-                if(gamePgn!=null) {
-                    chessManager.addMove(gameId, moveNo, move, gameStatus, req.getParameter("uniqueId"), timeTaken, gamePgn);
+                if (gameId <= 0 || moveNo < 1 || gamePgn == null || gamePgn.length() > 200000) throw new IllegalArgumentException("Invalid move data");
+                if (gameStatus == null && (move == null || move.trim().isEmpty() || move.length() > 16)) throw new IllegalArgumentException("Invalid chess move");
+                if (gameStatus != null && !gameStatus.matches("[123]")) throw new IllegalArgumentException("Invalid game result");
+                if (gameStatus == null) {
+                    int remaining = Integer.parseInt(timeTaken);
+                    if (remaining < 0 || remaining > 86400) throw new IllegalArgumentException("Invalid clock value");
                 }
+                if (!isGameParticipant(req, gameId, req.getParameter("uniqueId"))) {
+                    resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    out.print(new JSONObject().put("error", "You are not a player in this game").toString());
+                    return;
+                }
+                chessManager.addMove(gameId, moveNo, move, gameStatus, req.getParameter("uniqueId"), timeTaken, gamePgn);
                 String res = chessManager.opponentRemainingTime(req.getParameter("uniqueId"), gameId,moveNo);
                 out.print(res);
                 break;
@@ -46,24 +54,42 @@ public class ChessServlet extends HttpServlet {
                 case "/analyseBoard":
                     String Fen=req.getParameter("fen");
                     String Score = stockfishConnector.getEvalScore(Fen);
-                    out.print("{\"Score\":\""+Score+"\"}");
+                    out.print(new JSONObject().put("Score", Score).toString());
                     break;
 
                 case "/getGamePosition":
-                System.out.println("ajaxCame");
                 uniqueId = req.getParameter("uniqueId");
                 gameId = Long.parseLong(req.getParameter("gameId"));
+                if (!isGameParticipant(req, gameId, uniqueId)) {
+                    resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    out.print(new JSONObject().put("error", "You are not a player in this game").toString());
+                    return;
+                }
                 String response = chessManager.getGamePosition(gameId, uniqueId);
-                System.out.println(response);
-                out.print(response);
+                out.print(response == null ? "null" : response);
                 break;
                 default:
                     throw new IllegalStateException("Unexpected value: " + servletPath);
             }
+        } catch (IllegalArgumentException e) {
+            resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            out.print(new JSONObject().put("error", "Invalid game request").toString());
         } catch (Exception e) {
-            System.out.println("Chess Servlet Exception " + e);
-            e.printStackTrace();
-            System.out.println("Line No "+e.getStackTrace()[3].getLineNumber());
+            getServletContext().log("Chess request failed", e);
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            out.print(new JSONObject().put("error", "Game request failed").toString());
         }
+    }
+
+    private boolean isGameParticipant(HttpServletRequest request, long gameId, String userId) throws Exception {
+        HttpSession session = request.getSession(false);
+        if (session == null || userId == null) return false;
+        Object accountId = session.getAttribute("uniqueId");
+        Object guestId = session.getAttribute("guestId");
+        Object guestIds = session.getAttribute("guestIds");
+        boolean principalMatches = (accountId != null && userId.equals(String.valueOf(accountId))) ||
+                (guestId != null && userId.equals(String.valueOf(guestId))) ||
+                (guestIds instanceof Set && ((Set<?>) guestIds).contains(userId));
+        return principalMatches && chessManager.isPlayerInGame(gameId, userId);
     }
 }

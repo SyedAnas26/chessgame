@@ -8,7 +8,7 @@ public class King extends Piece {
 
     King(Color color) {
         this.color = color;
-        this.pieceType = PieceType.KNIGHT;
+        this.pieceType = PieceType.KING;
     }
 
     public List<Position> getPossiblePositions(Position fromPosition) {

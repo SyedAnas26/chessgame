@@ -44,7 +44,7 @@ public class KongAiConnector
 
     private String getLatestMove(long gameID, int moveNo) throws Exception
     {
-        String sql = "SELECT * FROM gamemoves WHERE GameID='" + gameID + "' and MoveNo = '" + moveNo + "'";
+        String sql = "SELECT * FROM gamemoves WHERE GameID=? and MoveNo = ?";
 
        return (String) DbConnector.get(sql, rs -> {
             if (rs.next()) {
@@ -53,7 +53,7 @@ public class KongAiConnector
 
             System.out.println("Move not found");
             throw new Exception("Move not found!!");
-        });
+       }, gameID, moveNo);
     }
 
 }

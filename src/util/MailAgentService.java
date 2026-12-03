@@ -7,6 +7,7 @@ import javax.mail.Transport;
 import javax.mail.internet.InternetAddress;
 import javax.mail.internet.MimeMessage;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Base64;
 import java.util.Properties;
@@ -66,33 +67,29 @@ public class MailAgentService {
     }
 
     private static String getMailContent() throws Exception {
-        return new String(Files.readAllBytes(Paths.get(getPath()+"/emailUtils/MailTemplate.html")));
+        return new String(Files.readAllBytes(appFile("emailUtils/MailTemplate.html")));
     }
 
-     private static String getPath() throws Exception {
-        String path;
-         switch (OSHelper.getOSType())
-         {
-             case MAC:
-                 path="/Users/muthu-1987/git/chessgame/";
-                 break;
-             case UNIX:
-                path="/root/apache-tomcat-9.0.37/webapps/ROOT/";
-                break;
-             case WINDOWS:
-                 path="C:/Users/User/Desktop/Saddique/apache-tomcat-9.0.36/webapps/ROOT/";
-                 break;
-             default:
-                 throw new IllegalStateException("Unexpected value: " + OSHelper.getOSType());
-         }
-         return path;
-     }
-
     private static String getPass() throws Exception {
-        String content = new String(Files.readAllBytes(Paths.get(getPath()+"/emailUtils/passw.txt")));
-        content=content.trim();
-        byte[] decoded= Base64.getDecoder().decode(content);
-        return new String(decoded);
+        Path passwordFile = appFile("emailUtils/passw.txt");
+        if (!Files.isRegularFile(passwordFile)) {
+            throw new IllegalStateException("Mail credentials are not configured");
+        }
+        String content = new String(Files.readAllBytes(passwordFile)).trim();
+        return new String(Base64.getDecoder().decode(content));
+    }
+
+    private static Path appFile(String relativePath) {
+        String configured = System.getenv("CHESS_WEB_ROOT");
+        if (configured != null && !configured.trim().isEmpty()) {
+            return Paths.get(configured.trim(), relativePath);
+        }
+        String catalinaBase = System.getProperty("catalina.base");
+        if (catalinaBase != null) {
+            Path deployed = Paths.get(catalinaBase, "webapps", "ROOT", relativePath);
+            if (Files.exists(deployed)) return deployed;
+        }
+        return Paths.get(relativePath);
     }
 }
 

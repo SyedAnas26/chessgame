@@ -1,6 +1,7 @@
 package WebServerletLogic.Servlets.UserAccountServlets;
 
 import GameLogic.Managers.DbConnector;
+import util.PasswordHasher;
 
 import javax.servlet.ServletException;
 import javax.servlet.http.HttpServlet;
@@ -8,7 +9,6 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 import java.io.IOException;
-import java.io.PrintWriter;
 import java.sql.SQLException;
 
 public class RegisterServlet extends HttpServlet {
@@ -17,59 +17,44 @@ public class RegisterServlet extends HttpServlet {
     }
 
     public void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException, ServletException {
+        String username = request.getParameter("userId");
+        String fullname = request.getParameter("name");
+        String password = request.getParameter("Password");
+        String email_id = request.getParameter("email");
+        String rePass = request.getParameter("rePassword");
+        if (username == null || fullname == null || password == null || email_id == null ||
+                !password.equals(rePass) || password.length() < 8 || password.length() > 256 ||
+                username.trim().isEmpty() || username.length() > 45 || fullname.trim().isEmpty() ||
+                fullname.length() > 150 || email_id.length() > 150) {
+            response.sendRedirect("/loginpage/signup?error=invalid");
+            return;
+        }
 
         response.setHeader("Cache-Control", "private, no-store, no-cache, must-revalidate");
-        response.setContentType("text/html");
-        PrintWriter out = response.getWriter();
-        out.println("<html>");
-        out.println("<body>");
-
         boolean success = false;
         HttpSession session = request.getSession(true);
 
         try {
-            String username = request.getParameter("userId");
-            String fullname = request.getParameter("name");
-            String password = request.getParameter("Password");
-            String email_id = request.getParameter("email");
-            String rePass=request.getParameter("rePassword");
-
-            String q = "SELECT * FROM login WHERE username='" + username + "'";
-            success = (Boolean) DbConnector.get(q, res -> {
-                if (!res.next()) {
-                    DbConnector.update("insert into login(username,fullname,password,email_id) values('" + username + "','" + fullname + "',SHA('" + password + "'),'" + email_id + "')");
-                    return true;
-                }
-                return false;
-            });
-
+            String q = "SELECT 1 FROM login WHERE username=?";
+            Boolean exists = (Boolean) DbConnector.get(q, java.sql.ResultSet::next, username.trim());
+            if (!Boolean.TRUE.equals(exists)) {
+                DbConnector.update("insert into login(username,fullname,password,email_id) values(?,?,?,?)",
+                        username.trim(), fullname.trim(), PasswordHasher.hash(password), email_id.trim());
+                success = true;
+            }
         } catch (SQLException e) {
-
-            out.println("<script type=\"text/javascript\">");
-            out.println("alert('User Name Already Exists');");
-            out.println("location='/loginpage/signup';");
-            out.println("</script>");
-            System.out.println("User Name Already Exists " + e);
-
+            response.sendRedirect("/loginpage/signup?error=exists");
+            return;
         } catch (Exception e) {
             throw new ServletException("Register Servlet Exception ", e);
         }
 
         if (success) {
-
-            session.setAttribute("username", request.getParameter("username"));
-            out.println("<script type=\"text/javascript\">");
-            out.println("alert('Sign up Successful, Log in Now !');");
-            out.println("location='/loginpage/signin';");
+            session.invalidate();
+            response.sendRedirect("/loginpage/signin?notice=created");
         } else {
-            out.println("<script type=\"text/javascript\">");
-            out.println("alert('User Name Already Exists');");
-            out.println("location='/loginpage/signup';");
+            response.sendRedirect("/loginpage/signup?error=exists");
         }
-        out.println("</script>");
-        out.println("</body>");
-        out.println("</html>");
-        session.invalidate();
     }
 
 }

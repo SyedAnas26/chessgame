@@ -37,31 +37,32 @@ var baseTime = null;
                 success: function(response) {
                     userId=response.user_id;
                     userName=response.user_name;
-                    uniqueId=response.unique_id;
+                    uniqueId = response.unique_id == null ? '0' : String(response.unique_id);
                     console.log('userId '+userId);
                     if (userId==='null'){
-                        console.log("sadas "+localStorage.getItem("guestId"))
-                        if(localStorage.getItem("guestId")!==null){
-                            uniqueId=localStorage.getItem("guestId");
-                        }else {
-                            uniqueId = '0';
-                        }
+                        uniqueId = '0';
                         guest=true;
-                        userName="to LichessPro ";
+                        userName="Player";
                         document.getElementById('signin').style.display='block';
-                        document.getElementsByClassName('lock')[0].style.display='block';
-                        document.getElementsByClassName('primary-blue-button')[0].style.paddingLeft="50px";
-                        document.getElementById('signup').style.display='block';
+                        document.getElementById('signup').style.display='inline-flex';
                     }
                     else if(userId!=='null'){
                         if(paths.length<=4){
-                            location='/homepage/'+uniqueId;
+                            location='/homepage/'+uniqueId+window.location.search;
                         }
                         document.getElementById('logout').style.display='block';
                         document.getElementById('analyseMyHistory').style.display='block';
+                        if (userName && userName !== 'null') {
+                            document.getElementById('navUser').textContent = userName;
+                            document.getElementById('navUser').style.display = 'inline';
+                        }
                         guest=false;
                     }
                 }
+            }).fail(function() {
+                // Keep the static UI preview useful when the servlet backend is offline.
+                document.getElementById('signin').style.display = 'block';
+                document.getElementById('signup').style.display = 'inline-flex';
             });
         }
 
@@ -72,13 +73,17 @@ var baseTime = null;
         if(value=='vsComp' || value=='multi'){
             if(value=='multi'){
                 if(guest){
-                    alert('LOCKED : Log in to unlock this');
+                    showToast('Sign in to challenge a friend.');
                     return;
                 }
             }
-            modal.style.display="block";
-            diffModal.style.display="block";
+            openDialog(diffModal);
             mode=value;
+            document.getElementById('game-config-title').textContent = value === 'vsComp' ? 'Play the engine' : 'Challenge a friend';
+            document.querySelector('#difficultyModal .modal-intro').textContent = value === 'vsComp'
+                ? 'Pick a clock, a strength, and the side you want.'
+                : 'Pick a clock and the side you want to play.';
+            clearConfigError();
             if (value === 'multi') {
                 document.getElementsByClassName("skillLevel")[0].style.display = "none";
                 document.getElementsByClassName("skillLevel")[1].style.display = "none";
@@ -88,35 +93,45 @@ var baseTime = null;
                 document.getElementsByClassName("skillLevel")[1].style.display = "block";
             }
         }else if(value==='join'){
-            modal.style.display="block";
-            joinModal.style.display="block";
+            openDialog(joinModal);
         }
         else if(value==='history'){
             if(guest){
-                alert('LOCKED : Log in to unlock this');
+                showToast('Sign in to see your games.');
                 return;
             }
             window.location.href=x+"/watchHistory"+"/"+uniqueId;
         }
         else if(value==='pgnAnalyse'){
             document.getElementById("fileUpload").action=x+"/upload";
-            modal.style.display="block";
-            pgnAnalyse.style.display="block";
+            openDialog(pgnAnalyse);
         }
 
     }
-    close.onclick=function() {
-        modal.style.display = "none";
-        diffModal.style.display="none";
+    function openDialog(panel) {
+        [diffModal, joinModal, pgnAnalyse].forEach(function (item) {
+            if (!item) return;
+            item.classList.toggle('is-open', item === panel);
+            item.style.display = '';
+        });
+        modal.classList.add('is-open');
+        modal.style.display = '';
+        modal.setAttribute('aria-hidden', 'false');
     }
-    close1.onclick=function() {
-        modal.style.display = "none";
-        joinModal.style.display="none";
+    function closeDialog() {
+        [diffModal, joinModal, pgnAnalyse].forEach(function (item) {
+            if (!item) return;
+            item.classList.remove('is-open');
+            item.style.display = '';
+        });
+        modal.classList.remove('is-open');
+        modal.style.display = '';
+        modal.setAttribute('aria-hidden', 'true');
     }
-    close2.onclick=function() {
-        modal.style.display = "none";
-        pgnAnalyse.style.display="none";
-    }
+    window.closeDialog = closeDialog;
+    [close, close1, close2].forEach(function (button) {
+        if (button) button.onclick = closeDialog;
+    });
     function myFunction() {
         var x = document.getElementById("myTopnav");
         if (x.className === "topnav") {
@@ -163,15 +178,36 @@ slider.oninput = function() {
 
 
     window.onclick = function(event) {
-        if (event.target == modal) {
-            modal.style.display = "none";   
-                    diffModal.style.display="none";
-        pgnAnalyse.style.display="none";
-                joinModal.style.display="none";
-        }
+        if (event.target == modal) closeDialog();
     }
 
-    function clickResp(type, buttonNo) {
+    function showToast(message) {
+        if (window.lpNotice) { window.lpNotice(message); return; }
+        var toast = document.getElementById('toast');
+        if (!toast) return;
+        toast.textContent = message;
+        toast.classList.add('show');
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(function () { toast.classList.remove('show'); }, 2800);
+    }
+    function clearConfigError() {
+        var box = document.getElementById('configError');
+        if (!box) return;
+        box.hidden = true;
+        box.textContent = '';
+    }
+    function showConfigError(message) {
+        var box = document.getElementById('configError');
+        if (!box) { showToast(message); return false; }
+        box.hidden = false;
+        box.textContent = message;
+        return false;
+    }
+
+    function clickResp(type, buttonNo, button) {
+        document.querySelectorAll('.time-option').forEach(function (option) { option.classList.remove('is-selected'); });
+        if (button) button.classList.add('is-selected');
+        clearConfigError();
         if (type === 'standard') {
             baseTime = 15 * 60;
             extratime = 30;
@@ -204,23 +240,22 @@ slider.oninput = function() {
 
 
         if (extratime === null || extratime === "") {
-            alert("Select a GameType")
-            return false;
+            return showConfigError('Choose a time control first.');
         }
         if (baseTime === null || baseTime === "") {
-            alert("Select a GameType")
-            return false;
+            return showConfigError('Choose a time control first.');
         }
         if (mode === 'vsComp') {
             if (skillLevel === null || skillLevel === "" || skillLevel===undefined) {
-                alert("Set a skill Level for AI")
-                return false;
+                return showConfigError('Set how strong the engine should be.');
             }
         }
         if (playerColor === null || playerColor === undefined) {
-            alert('Set your Side on Board')
-            return false;
+            return showConfigError('Choose which side you want to play.');
         }
+
+        var createBtn = document.querySelector('.createGames');
+        if (createBtn) { createBtn.disabled = true; }
 
         var x = window.location.origin;
 
@@ -230,22 +265,19 @@ slider.oninput = function() {
                 type: 'POST',
                 data: {"difficulty": challengeType, "uniqueId": uniqueId},
                 success: function (response) {
-                    var gameId = response.gameId;
+                    var gameId = String(response.gameId);
                     localStorage["skillLevel"]=skillLevel;
                     localStorage["baseTime"]=baseTime;
                     localStorage["extraTime"]=extratime;
                     localStorage["playerColor"]=playerColor;
-                    if(uniqueId==='0') {
-                        var value = gameId,
-                            sum = 0;
-
-                        while (value) {
-                            sum += value % 10;
-                            value = Math.floor(value / 10);
-                        }
-                        uniqueId='g'+sum;
-                    }
+                    localStorage.setItem('seat:' + gameId, playerColor);
+                    if (skillLevel != null) localStorage.setItem('skill:' + gameId, String(skillLevel));
+                    uniqueId = response.uniqueId || uniqueId;
                     document.location.href = x + "/vs?mode=computer&id=" + uniqueId + "&gameid=" + gameId ;                        console.log('difficulty ajax success!!');
+                },
+                error: function () {
+                    if (createBtn) createBtn.disabled = false;
+                    showConfigError('The game couldn’t be created. Try again.');
                 }
             });
         } else if (mode === 'multi') {
@@ -254,10 +286,14 @@ slider.oninput = function() {
                 type: 'POST',
                 data: {"challengeType": challengeType, "uniqueId": uniqueId, "createdPlayAs": playerColor},
                 success: function (response) {
-                    var gameId = response.gameId;
+                    var gameId = String(response.gameId);
                     var token = response.token;
                     document.location.href = x + "/waitingforopponent/" + token + "/" + gameId;
                     console.log('difficulty ajax success!!');
+                },
+                error: function () {
+                    if (createBtn) createBtn.disabled = false;
+                    showConfigError('The challenge couldn’t be created. Try again.');
                 }
             });
         }
@@ -267,6 +303,8 @@ slider.oninput = function() {
         var Pathfilename = document.getElementById('fileName').value;
         var filename = Pathfilename.split("\\").pop();
         var onlyFileName = filename.split(".")[0];
+        var label = document.querySelector('.upload-zone strong');
+        if (label && filename) label.textContent = filename;
         var x = window.location.origin;
         $.ajax({
             url: x + "/setFileName",
@@ -280,16 +318,24 @@ slider.oninput = function() {
 
 
     function joinGame() {
-        var token = $('#token').val();
+        var token = ($('#token').val() || '').trim();
+        var joinError = document.getElementById('joinError');
+        if (!token) {
+            joinError.hidden = false;
+            joinError.textContent = 'Enter the challenge code your friend sent you.';
+            return;
+        }
+        joinError.hidden = true;
         $.ajax({
             url: x + "/joinGame",
             type: 'POST',
             data: {"tokenId": token, "uniqueId": uniqueId},
             success: function (response) {
                 if (response.invalid === 'true') {
-                    alert("The token is invalid")
+                    joinError.hidden = false;
+                    joinError.textContent = 'That code doesn’t match an open game.';
                 } else {
-                    if (uniqueId === response.createdUser) {
+                    if (String(uniqueId) === String(response.createdUser)) {
                         playerColor = response.createdByPlayAs;
                     } else if (response.createdByPlayAs === 'w') {
                         playerColor = 'b';
@@ -298,7 +344,7 @@ slider.oninput = function() {
                     }
                     if (response.challengeType === '1') {
                         baseTime = 15 * 60;
-                        extratime = 0;
+                        extratime = 30;
                     } else if (response.challengeType === '2') {
                         baseTime = 0;
                         extratime = 0;
@@ -307,7 +353,7 @@ slider.oninput = function() {
                         extratime = 10;
                     } else if (response.challengeType === '4') {
                         baseTime = 10 * 60;
-                        extratime = 30;
+                        extratime = 0;
                     } else if (response.challengeType.startsWith("5")) {
                         baseTime = response.challengeType.split('&')[1];
                         extratime = response.challengeType.split('&')[2];
@@ -315,17 +361,9 @@ slider.oninput = function() {
                     localStorage["baseTime"]=baseTime;
                     localStorage["extraTime"]=extratime;
                     localStorage["playerColor"]=playerColor;
-                    if(uniqueId==='0') {
-                        var value = response.gameId,
-                            sum = 0;
-
-                        while (value) {
-                            sum += value % 10;
-                            value = Math.floor(value / 10);
-                        }
-                        uniqueId='g'+sum;
-                    }
-                    location = "/vs?mode=multi&id=" + uniqueId + "&gameid=" + response.gameId + "&token=" + token;
+                    localStorage.setItem('seat:' + String(response.gameId), playerColor);
+                    uniqueId = response.joinedUser || uniqueId;
+                    location = "/vs?mode=multi&id=" + uniqueId + "&gameid=" + String(response.gameId) + "&token=" + token;
                 }
             }
         });
@@ -340,112 +378,3 @@ slider.oninput = function() {
     function sendRedirect(goTo) {
         window.location.href=x+goTo
     }
-
-
-
-
-jQuery(document).ready(function($) {
-
-
-
-
-	'use strict';
-
-
-      var owl = $("#owl-testimonials");
-
-        owl.owlCarousel({
-          
-          pagination : true,
-          paginationNumbers: false,
-          autoPlay: 6000, //Set AutoPlay to 3 seconds
-          items : 1, //10 items above 1000px browser width
-          itemsDesktop : [1000,1], //5 items between 1000px and 901px
-          itemsDesktopSmall : [900,1], // betweem 900px and 601px
-          itemsTablet: [600,1], //2 items between 600 and 0
-          itemsMobile : false // itemsMobile disabled - inherit from itemsTablet option
-          
-      });
-
-
-        var top_header = $('.parallax-content');
-        top_header.css({'background-position':'center center'}); // better use CSS
-
-        $(window).scroll(function () {
-        var st = $(this).scrollTop();
-        top_header.css({'background-position':'center calc(50% + '+(st*.5)+'px)'});
-        });
-
-
-        $('.counter').each(function() {
-          var $this = $(this),
-              countTo = $this.attr('data-count');
-          
-          $({ countNum: $this.text()}).animate({
-            countNum: countTo
-          },
-
-          {
-
-            duration: 8000,
-            easing:'linear',
-            step: function() {
-              $this.text(Math.floor(this.countNum));
-            },
-            complete: function() {
-              $this.text(this.countNum);
-              //alert('finished');
-            }
-
-          });  
-          
-        });
-
-
-        $('.tabgroup > div').hide();
-        $('.tabgroup > div:first-of-type').show();
-        $('.tabs a').click(function(e){
-          e.preventDefault();
-            var $this = $(this),
-            tabgroup = '#'+$this.parents('.tabs').data('tabgroup'),
-            others = $this.closest('li').siblings().children('a'),
-            target = $this.attr('href');
-        others.removeClass('active');
-        $this.addClass('active');
-        $(tabgroup).children('div').hide();
-        $(target).show();
-      
-        })
-
-
-
-        $(".pop-button").click(function () {
-            $(".pop").fadeIn(300);
-            
-        });
-
-        $(".pop > span").click(function () {
-            $(".pop").fadeOut(300);
-        });
-
-
-        $(window).on("scroll", function() {
-            if($(window).scrollTop() > 100) {
-                $(".header").addClass("active");
-            } else {
-                //remove the background property so it comes transparent again (defined in your css)
-               $(".header").removeClass("active");
-            }
-        });
-
-
-	/************** Mixitup (Filter Projects) *********************/
-    	$('.projects-holder').mixitup({
-            effects: ['fade','grayscale'],
-            easing: 'snap',
-            transitionSpeed: 400
-        });
-
-
-
-});
